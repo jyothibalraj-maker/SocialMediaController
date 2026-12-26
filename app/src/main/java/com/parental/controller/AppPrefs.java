@@ -57,6 +57,40 @@ public final class AppPrefs {
         prefs(c).edit().putLong("monitor_start_time", time).apply();
     }
 
+    // Hour-window tracking, shared between MonitorService's own polling loop and
+    // the HourlyResetReceiver alarm, so both agree on the same state regardless
+    // of which one notices an hour boundary first.
+    static long currentHourStart(Context c) {
+        return prefs(c).getLong("current_hour_start", 0L);
+    }
+
+    static void setCurrentHourStart(Context c, long value) {
+        prefs(c).edit().putLong("current_hour_start", value).apply();
+    }
+
+    static long windowStart(Context c) {
+        return prefs(c).getLong("window_start", 0L);
+    }
+
+    static void setWindowStart(Context c, long value) {
+        prefs(c).edit().putLong("window_start", value).apply();
+    }
+
+    static boolean blocked(Context c) {
+        return prefs(c).getBoolean("blocked", false);
+    }
+
+    static void setBlocked(Context c, boolean value) {
+        prefs(c).edit().putBoolean("blocked", value).apply();
+    }
+
+    // Remembered screen position of the draggable floating lock icon.
+    static int bubbleX(Context c) { return prefs(c).getInt("bubble_x", 0); }
+    static int bubbleY(Context c) { return prefs(c).getInt("bubble_y", 300); }
+    static void setBubblePosition(Context c, int x, int y) {
+        prefs(c).edit().putInt("bubble_x", x).putInt("bubble_y", y).apply();
+    }
+
     // App-lock PIN, stored only as a SHA-256 hash, never in plain text.
     static boolean hasPin(Context c) {
         return prefs(c).contains("pin_hash");

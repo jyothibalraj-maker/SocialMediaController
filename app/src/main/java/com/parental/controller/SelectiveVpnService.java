@@ -15,7 +15,11 @@ public class SelectiveVpnService extends VpnService {
     private Thread drainThread;
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        startForeground(2002, buildNotification());
+        // Deliberately not a foreground service: once establish() succeeds below,
+        // Android itself keeps this process alive and shows its own VPN status
+        // notification. Calling startForeground() here used to risk a silent
+        // ForegroundServiceStartNotAllowedException on Android 12+ when this was
+        // launched from MonitorService while the app had no visible screen.
         if (intent != null && ACTION_BLOCK.equals(intent.getAction())) establishBlockingTunnel();
         else stopBlockingTunnel();
         return START_STICKY;
@@ -59,19 +63,7 @@ public class SelectiveVpnService extends VpnService {
         tunnel = null;
         if (drainThread != null) drainThread.interrupt();
         drainThread = null;
-        stopForeground(true);
         stopSelf();
-    }
-
-    private Notification buildNotification() {
-        if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel c = new NotificationChannel(CHANNEL, "Social app network restriction", NotificationManager.IMPORTANCE_LOW);
-            getSystemService(NotificationManager.class).createNotificationChannel(c);
-        }
-        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
-        return b.setContentTitle("Social Media Controller")
-                .setContentText("Selected social media internet access is restricted")
-                .setSmallIcon(android.R.drawable.ic_lock_lock).setOngoing(true).build();
     }
 
     @Override public void onRevoke() {

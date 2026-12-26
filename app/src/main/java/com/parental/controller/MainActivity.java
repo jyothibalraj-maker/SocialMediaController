@@ -19,6 +19,7 @@ import java.util.*;
 public class MainActivity extends Activity {
     private static final int VPN_REQUEST = 401;
     private static final int SMS_REQUEST = 402;
+    private static final int OVERLAY_REQUEST = 403;
     private EditText phoneInput;
     private EditText durationInput;
     private final Map<String, String> apps = new LinkedHashMap<>();
@@ -163,6 +164,15 @@ public class MainActivity extends Activity {
                 requestPermissions(new String[]{Manifest.permission.SEND_SMS}, SMS_REQUEST);
                 return;
             }
+            if (android.os.Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+                new AlertDialog.Builder(this).setMessage("To show a lock icon instead of keeping this screen open, please allow \"display over other apps\" for Social Media Controller, then return and tap Start monitoring.")
+                        .setPositiveButton("Open settings", (d, w) -> {
+                            Intent overlay = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    android.net.Uri.parse("package:" + getPackageName()));
+                            startActivityForResult(overlay, OVERLAY_REQUEST);
+                        }).show();
+                return;
+            }
             Intent vpn = VpnService.prepare(this);
             if (vpn != null) startActivityForResult(vpn, VPN_REQUEST);
             else startMonitor();
@@ -179,6 +189,7 @@ public class MainActivity extends Activity {
         AppPrefs.setEnabled(this, false);
         stopService(new Intent(this, MonitorService.class));
         stopService(new Intent(this, SelectiveVpnService.class));
+        HourlyResetReceiver.cancel(this);
         Toast.makeText(this, "Monitoring stopped", Toast.LENGTH_SHORT).show();
     }
 
@@ -291,19 +302,37 @@ public class MainActivity extends Activity {
         if (!hasUsageAccess()) startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));
         if (checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.SEND_SMS}, SMS_REQUEST);
+        if (android.os.Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            Intent overlay = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    android.net.Uri.parse("package:" + getPackageName()));
+            startActivityForResult(overlay, OVERLAY_REQUEST);
+        }
     }
 
     private void startMonitor() {
         AppPrefs.setEnabled(this, true);
         AppPrefs.setMonitorStartTime(this, System.currentTimeMillis());
+        // Force the hour-tracking state to re-initialize fresh on the next tick,
+        // rather than possibly carrying over stale values from an earlier session.
+        AppPrefs.setCurrentHourStart(this, 0L);
+        AppPrefs.setBlocked(this, false);
         Intent i = new Intent(this, MonitorService.class);
         if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
-        Toast.makeText(this, "Monitoring started", Toast.LENGTH_LONG).show();
+        Toast.makeText(this, "Monitoring started — tap the lock icon to come back", Toast.LENGTH_LONG).show();
+        // Close this screen now that monitoring is running. The floating lock
+        // icon (if overlay permission was granted) and the notification
+        // represent the locked state from here on, instead of this full screen
+        // staying open.
+        finish();
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == VPN_REQUEST && resultCode == RESULT_OK) startMonitor();
+        if (requestCode == OVERLAY_REQUEST) {
+            if (android.os.Build.VERSION.SDK_INT >= 23 && Settings.canDrawOverlays(this))
+                Toast.makeText(this, "Permission granted. Tap Start monitoring.", Toast.LENGTH_SHORT).show();
+        }
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
